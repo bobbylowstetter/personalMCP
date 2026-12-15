@@ -1,20 +1,54 @@
 # personal-mcp
 
-Personal project scaffold that gives Claude Code (and Cloud Routines) access to personal
-data sources through community MCP servers, with Notion (via Composio) as the place
-reports get written:
+The tools (MCP servers) that give Bobby's AIs his personal data, and the scripts that start them.
 
-| Server | Package | Access | Used for |
+| Tool | Package | Access | Used for |
 | --- | --- | --- | --- |
-| `ynab` | [`@maro-org/ynab-mcp`](https://www.npmjs.com/package/@maro-org/ynab-mcp) | read/write | Daily transaction categorization |
-| `loseit` | [`cabird/loseit-mcp`](https://github.com/cabird/loseit-mcp) (pinned to v0.6.0) | read-only | Weekly average weight / pattern report |
+| `ynab` | [`@maro-org/ynab-mcp`](https://www.npmjs.com/package/@maro-org/ynab-mcp) 0.8.0 | read/write (Claude), read-only (local AI) | Morning Refresh: categorizing transactions |
+| `loseit` | [`cabird/loseit-mcp`](https://github.com/cabird/loseit-mcp) (pinned by commit) | read-only | Weight history and food diary |
+| `browser` | [`@playwright/mcp`](https://www.npmjs.com/package/@playwright/mcp) 0.0.86 | drives a separate Chrome profile | The local AI's web browsing |
 
-No custom server code lives here — this repo is just the project-scoped MCP config
-(`.mcp.json`), Claude Code settings, and setup notes.
+No custom server code lives here, only launchers and config.
+
+## How they're used now (desktop + Switchboard)
+
+**Switchboard** (`~/builds/personal/switchboard`) is the one place that decides which AI gets which tool:
+**Settings → Tools** on its page. It hands each tool to Claude when a chat or job starts, and writes the
+local AI's ones into goose's settings. Edit the list there, not in `~/.claude.json` or goose's `config.yaml`.
+
+The launchers it runs live in [`desktop/`](desktop/). The old paths are symlinks to them, so the list can keep
+pointing at them:
+
+| Launcher | Linked from | What it does |
+| --- | --- | --- |
+| `desktop/ynab-claude.sh` | `~/.local-ai/mcp/ynab-claude.sh` | YNAB for Personal Claude, writes on |
+| `desktop/ynab.sh` | `~/.local-ai/mcp/ynab.sh` | YNAB for the local AI, read-only unless `~/.local-ai/mcp/ynab-writes-on` exists |
+| `desktop/loseit.sh` | `~/.local-ai/mcp/loseit.sh` | Lose It, through `scripts/loseit-mcp.sh` below |
+| `desktop/playwright-mcp.sh` | `~/.local-ai/bin/playwright-mcp.sh` | Chrome for the local AI |
+| `desktop/package.json` | `~/.local-ai/mcp/package.json` | Pins the Playwright tool (installed in `~/.local-ai/mcp/node_modules`) |
+
+**Secrets stay out of git.** The launchers read `~/.local-ai/mcp/ynab.env` and `~/.local-ai/mcp/loseit.env`
+(plain values or 1Password `op://` references). Never put a token or password in this repo.
+
+### Updating a tool
+
+Updates are never automatic. Switchboard's **Check for updates** button (and its monthly
+"Tool updates check" job) only reports what's newer. To update:
+
+1. Read what changed (the Lose It tool gets your password: read the diff).
+2. Change the pin here (`@0.8.0` in the YNAB launchers, the commit in `scripts/loseit-mcp.sh`,
+   or `desktop/package.json` then `npm install` in `~/.local-ai/mcp`).
+3. Press **Check** on the tool in Switchboard's Settings, then update its **Version** field there.
+
+## Cloud Routines (paused)
+
+The sections below describe the original cloud setup (`.mcp.json` + `.claude/settings.json`), used by Claude Code
+on the web. Those routines are paused; the jobs now run in Switchboard. Notion is retired: reports go to the
+bobodocs vault.
 
 ## Setup
 
-### 1. Credentials
+### 1. Credentials (cloud)
 
 `.mcp.json` (committed, safe) references `${YNAB_API_TOKEN}`, `${LOSEIT_EMAIL}`, and
 `${LOSEIT_PASSWORD}` — Claude Code expands these from the environment at connect time.
@@ -36,8 +70,7 @@ It does **not** auto-load a `.env` file, so pick one:
 claude mcp list
 ```
 
-You should see `ynab` and `loseit` connected. Notion is reached through Composio, which
-uses its own OAuth connection.
+You should see `ynab` and `loseit` connected.
 
 ## YNAB
 
